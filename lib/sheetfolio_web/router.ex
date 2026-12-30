@@ -56,6 +56,7 @@ defmodule SheetfolioWeb.Router do
     post "/login", SessionController, :create
     get "/login/code", SessionController, :code
     post "/login/code", SessionController, :verify
+    post "/logout", SessionController, :delete
   end
 
   scope "/", SheetfolioWeb do

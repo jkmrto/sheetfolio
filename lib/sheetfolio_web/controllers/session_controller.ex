@@ -37,6 +37,12 @@ defmodule SheetfolioWeb.SessionController do
     end
   end
 
+  def delete(conn, _params) do
+    conn
+    |> configure_session(drop: true)
+    |> redirect(to: "/login")
+  end
+
   # The failures on record are only cleared once both steps are passed, so
   # knowing the password doesn't buy unlimited guesses at the code.
   defp check_password(conn, password, address) do

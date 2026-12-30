@@ -58,6 +58,16 @@ defmodule SheetfolioWeb.LoginTest do
     assert logged_in?(conn)
   end
 
+  test "logging out ends the session" do
+    conn =
+      build_conn()
+      |> init_test_session(authenticated: true, authenticated_at: System.system_time(:second))
+      |> post("/logout")
+
+    assert redirected_to(conn) == "/login"
+    assert conn |> get("/control") |> redirected_to() == "/login"
+  end
+
   test "a wrong password sends nothing" do
     conn = post(build_conn(), "/login", password: "nope")
     assert html_response(conn, 200) =~ "Invalid password"

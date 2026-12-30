@@ -50,6 +50,9 @@
       /* Chart.js sizes a canvas from its parent, so every wrapper between the
          card and the canvas has to pass the height down. */
       .expand-panel.expanded .chart-container :has(canvas) { height: 100%; min-height: 0; }
+      .logout { margin-left: -1.5rem; }
+      .logout button { border: none; background: none; color: #94a3b8; font: inherit; font-size: 1.2rem; line-height: 1; padding: 0.3rem 0.5rem; border-radius: 6px; cursor: pointer; }
+      .logout button:hover { color: white; }
       .nav-toggle { display: none; }
       .burger, .nav-backdrop { display: none; }
       @media (max-width: 768px) {
@@ -58,6 +61,7 @@
         html { font-size: 14px; }
         header { padding: 0.9rem 1rem; gap: 1rem; }
         header h1 { font-size: 1.25rem; }
+        .logout { margin-left: -0.5rem; }
         .burger { display: block; order: -1; color: #94a3b8; font-size: 1.5rem; line-height: 1; cursor: pointer; padding: 0.2rem 0.4rem; border-radius: 6px; }
         nav { position: fixed; top: 0; left: 0; bottom: 0; z-index: 20; width: 15rem; padding: 1.25rem 1rem; background: #0f172a; flex-direction: column; flex-wrap: nowrap; gap: 0.25rem; overflow-y: auto; transform: translateX(-100%); transition: transform 0.2s ease; }
         nav a { font-size: 1rem; padding: 0.7rem 0.75rem; }
@@ -99,6 +103,10 @@
         <a href="/control" title={if health_class() == "", do: "Control", else: "Control: data needs attention"}
            aria-label={if health_class() == "", do: "Control", else: "Control: data needs attention"}
            class={"nav-gear#{if current_path(assigns) == "/control", do: " active", else: ""}#{health_class()}"}>⚙</a>
+        <form method="post" action="/logout" class="logout">
+          <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
+          <button type="submit" title="Log out" aria-label="Log out">⏻</button>
+        </form>
       <% end %>
     </header>
     <main><%= @inner_content %></main>
