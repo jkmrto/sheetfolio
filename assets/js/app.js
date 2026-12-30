@@ -28,6 +28,12 @@ const isExpanded = (el) => !!el.closest(".expand-panel.expanded")
 // chart redraws itself at its new size.
 const redrawOnExpand = (hook) => hook.el.addEventListener("expand:toggle", () => hook.render())
 
+// Chart.js alters its canvas, so LiveView sees every chart as changed on any
+// patch to the page. Only new data is worth a redraw.
+const redrawOnNewData = (hook) => {
+  if (hook.el.dataset.chart !== hook.drawn) hook.render()
+}
+
 // The DCA charts are built once in mounted() and updated in place, so they
 // resize rather than redraw.
 const resizeOnExpand = (hook) =>
@@ -60,10 +66,11 @@ Hooks.ExpandPanel = {
 
 Hooks.HistoryChart = {
   mounted() { redrawOnExpand(this); this.render() },
-  updated() { this.render() },
+  updated() { redrawOnNewData(this) },
   destroyed() { if (this.chart) this.chart.destroy() },
   render() {
-    const payload = JSON.parse(this.el.dataset.chart)
+    this.drawn = this.el.dataset.chart
+    const payload = JSON.parse(this.drawn)
     const isPct = payload.metric === "pct"
     const fmt = (v) => isPct ? `${number(v)}%` : euros(v)
     const axis = (v) => isPct ? `${tick(v)}%` : `${tick(v)} €`
@@ -230,11 +237,18 @@ Hooks.SavingsChart = {
 
 Hooks.CategoryPie = {
   mounted() { redrawOnExpand(this); this.render() },
-  updated() { this.render() },
+  // The time slider updates this many times a second, so the slices move to
+  // their new sizes instead of the chart being rebuilt.
+  updated() {
+    const {labels, values, colors} = JSON.parse(this.el.dataset.chart)
+    this.chart.data.labels = labels
+    this.chart.data.datasets[0].data = values
+    this.chart.data.datasets[0].backgroundColor = colors
+    this.chart.update()
+  },
   destroyed() { if (this.chart) this.chart.destroy() },
   render() {
     const {labels, values, colors} = JSON.parse(this.el.dataset.chart)
-    const total = values.reduce((a, b) => a + b, 0)
 
     if (this.chart) this.chart.destroy()
 
@@ -256,6 +270,7 @@ Hooks.CategoryPie = {
         responsive: true,
         maintainAspectRatio: !isExpanded(this.el),
         cutout: "55%",
+        animation: {duration: 300},
         plugins: {
           // The table beside the chart already names every slice with its
           // value and share, so a second legend would just repeat it.
@@ -264,6 +279,7 @@ Hooks.CategoryPie = {
             callbacks: {
               label: (ctx) => {
                 const v = ctx.parsed
+                const total = ctx.dataset.data.reduce((a, b) => a + b, 0)
                 const pct = total > 0 ? v / total * 100 : 0
                 return `${ctx.label}: ${euros(v)} (${number(pct, 1)}%)`
               }
@@ -277,11 +293,13 @@ Hooks.CategoryPie = {
 
 Hooks.CategoryHistoryChart = {
   mounted() { redrawOnExpand(this); this.render() },
-  updated() { this.render() },
+  updated() { redrawOnNewData(this) },
   destroyed() { if (this.chart) this.chart.destroy() },
   render() {
-    const payload = JSON.parse(this.el.dataset.chart)
-    const fmt = (v) => euros(v, 0)
+    this.drawn = this.el.dataset.chart
+    const payload = JSON.parse(this.drawn)
+    const isPct = payload.metric === "pct"
+    const fmt = (v) => isPct ? `${number(v, 1)}%` : euros(v, 0)
     // Stacked: filled bands whose heights add up to the portfolio. Unstacked:
     // one line per category read against a shared axis, so the fills would
     // hide each other.
@@ -327,7 +345,7 @@ Hooks.CategoryHistoryChart = {
               // reference line sits alongside them and must not be added in.
               footer: (items) => {
                 const bands = items.filter((i) => i.dataset.fill)
-                return stacked && bands.length ? `Total: ${fmt(bands.reduce((a, i) => a + i.parsed.y, 0))}` : null
+                return stacked && !isPct && bands.length ? `Total: ${fmt(bands.reduce((a, i) => a + i.parsed.y, 0))}` : null
               }
             }
           }
@@ -343,7 +361,8 @@ Hooks.CategoryHistoryChart = {
             // Stacked areas encode magnitude by area, so the axis has to start
             // at zero or the bottom band is silently clipped.
             beginAtZero: true,
-            ticks: {callback: (v) => fmt(v)}
+            max: isPct ? 100 : undefined,
+            ticks: {callback: (v) => isPct ? `${tick(v)}%` : fmt(v)}
           }
         }
       }

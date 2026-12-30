@@ -9,7 +9,7 @@ defmodule SheetfolioWeb.PortfolioLive do
   alias Sheetfolio.UrbanitaeTransactions
 
   @ranges ~w(1w 1m 3m 1y ytd all)
-  @history_views ~w(stacked lines)
+  @history_views ~w(stacked share lines)
 
   # Assigned per category, never by rank, so a slice keeps its colour as the
   # allocation shifts. Same hues the Cash and Expenses charts use.
@@ -42,6 +42,9 @@ defmodule SheetfolioWeb.PortfolioLive do
           dividends: 0.0,
           range: "1m",
           allocation: [],
+          # The snapshot the allocation card is showing, or nil for the latest.
+          travel: nil,
+          travel_slices: [],
           category_history: nil,
           history_view: "stacked",
           history_range: "1m"
@@ -79,6 +82,7 @@ defmodule SheetfolioWeb.PortfolioLive do
            equito_by_date: equito_by_date(snapshots, equito),
            homes: Homes.all(),
            allocation: allocation,
+           travel_slices: allocation,
            portfolio_mix: portfolio_mix,
            dividends: Sheetfolio.Dividends.total(Sheetfolio.Dividends.all())
          )}
@@ -220,16 +224,19 @@ defmodule SheetfolioWeb.PortfolioLive do
   defp category_history_payload(history, view) do
     names = AssetCategories.history_categories(history)
     labels = Enum.map(history, & &1.date)
+    # Named from the euro totals, so the bands keep their order across views.
+    points = if view == "share", do: AssetCategories.shares(history), else: history
 
     %{
       labels: labels,
-      stacked: view == "stacked",
+      stacked: view != "lines",
+      metric: if(view == "share", do: "pct", else: "value"),
       datasets:
         Enum.map(names, fn name ->
           %{
             label: name,
             color: category_color(name),
-            data: Enum.map(history, &Map.get(&1.totals, name, 0.0))
+            data: Enum.map(points, &Map.get(&1.totals, name, 0.0))
           }
         end)
     }
@@ -243,12 +250,46 @@ defmodule SheetfolioWeb.PortfolioLive do
     {:noreply, assign(socket, history_range: range)}
   end
 
+  def handle_event("travel", %{"index" => index}, socket) do
+    {:noreply, travel(socket, String.to_integer(index))}
+  end
+
+  def handle_event("travel_latest", _params, socket) do
+    {:noreply, assign(socket, travel: nil, travel_slices: socket.assigns.allocation)}
+  end
+
   def handle_event("toggle_home", _params, socket) do
     {:noreply, assign(socket, include_home: !socket.assigns.include_home)}
   end
 
   def handle_event("set_history_view", %{"view" => view}, socket) when view in @history_views do
     {:noreply, assign(socket, history_view: view)}
+  end
+
+  # The last stop is the live allocation rather than its snapshot, so the slider
+  # ends where the page starts.
+  defp travel(%{assigns: %{category_history: history, allocation: allocation}} = socket, index)
+       when index >= 0 and index < length(history) - 1 do
+    slices =
+      history
+      |> Enum.at(index)
+      |> Map.fetch!(:totals)
+      |> AssetCategories.slices(Enum.map(allocation, & &1.category))
+
+    assign(socket, travel: index, travel_slices: slices)
+  end
+
+  defp travel(socket, _index) do
+    assign(socket, travel: nil, travel_slices: socket.assigns.allocation)
+  end
+
+  defp last_stop(nil), do: 0
+  defp last_stop(history), do: max(length(history) - 1, 0)
+
+  defp travel_label(nil, _history), do: "Latest"
+
+  defp travel_label(index, history) do
+    history |> Enum.at(index) |> Map.fetch!(:date) |> Date.from_iso8601!() |> Calendar.strftime("%d/%m/%Y")
   end
 
   def render(assigns) do
@@ -279,6 +320,12 @@ defmodule SheetfolioWeb.PortfolioLive do
         .alloc-legend td.pct { text-align: right; white-space: nowrap; color: #64748b; width: 3.5rem; }
         .alloc-legend tfoot td { font-weight: 600; border-top: 2px solid #e2e8f0; }
         .alloc-dot { display: inline-block; width: 0.65rem; height: 0.65rem; border-radius: 50%; margin-right: 0.5rem; vertical-align: middle; }
+        .travel { display: flex; align-items: center; gap: 0.75rem; }
+        .travel form { flex: 1; }
+        .travel input { display: block; width: 100%; accent-color: #1e293b; cursor: pointer; }
+        .travel-date { font-size: 0.88rem; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 5.5rem; }
+        .travel button { border: 1px solid #e2e8f0; background: white; color: #475569; border-radius: 6px; padding: 0.35rem 0.8rem; font-size: 0.82rem; cursor: pointer; }
+        .travel button:disabled { color: #cbd5e1; cursor: default; }
         .alloc-loading { color: #94a3b8; font-size: 0.9rem; padding: 2rem 0; text-align: center; }
         .alloc-controls { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1rem; }
         .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
@@ -385,7 +432,7 @@ defmodule SheetfolioWeb.PortfolioLive do
 
       <div class="expand-panel" id="panel-2" phx-hook="ExpandPanel">
         <button class="expand-btn" aria-label="Toggle full screen"></button>
-        <div class="chart-container" id="portfolio-chart" phx-hook="HistoryChart" data-chart={Jason.encode!(chart_payload(filter_range(@snapshots, @range), filter_cash_range(@cash, @range), @urbanitae_by_date, @equito_by_date, home_by_date(assigns)))}>
+        <div class="chart-container" id="portfolio-chart" phx-hook="HistoryChart" data-chart={Jason.encode!(chart_payload(filter_range(@snapshots, @range), filter_cash_range(@cash, @range), @urbanitae_by_date, @equito_by_date, home_by_date(%{include_home: @include_home, snapshots: @snapshots, homes: @homes})))}>
           <div id="portfolio-chart-canvas" phx-update="ignore">
             <canvas></canvas>
           </div>
@@ -397,8 +444,25 @@ defmodule SheetfolioWeb.PortfolioLive do
           <button class="expand-btn" aria-label="Toggle full screen"></button>
           <div class="chart-container" style="margin-top:1.5rem;">
             <div class="alloc-title">Allocation by category</div>
+            <div class="travel">
+              <span class="travel-date"><%= travel_label(@travel, @category_history) %></span>
+              <form id="travel-form" phx-change="travel">
+                <input
+                  type="range"
+                  id="travel-slider"
+                  name="index"
+                  min="0"
+                  max={last_stop(@category_history)}
+                  value={@travel || last_stop(@category_history)}
+                  disabled={last_stop(@category_history) == 0}
+                  aria-label="Allocation date"
+                  aria-valuetext={travel_label(@travel, @category_history)}
+                />
+              </form>
+              <button phx-click="travel_latest" disabled={@travel == nil}>Latest</button>
+            </div>
             <div class="alloc">
-              <div class="alloc-chart" id="allocation-chart" phx-hook="CategoryPie" data-chart={Jason.encode!(allocation_payload(@allocation))}>
+              <div class="alloc-chart" id="allocation-chart" phx-hook="CategoryPie" data-chart={Jason.encode!(allocation_payload(@travel_slices))}>
                 <div id="allocation-chart-canvas" phx-update="ignore">
                   <canvas></canvas>
                 </div>
@@ -406,7 +470,7 @@ defmodule SheetfolioWeb.PortfolioLive do
               <div class="alloc-legend">
                 <table>
                   <tbody>
-                    <%= for slice <- @allocation do %>
+                    <%= for slice <- @travel_slices do %>
                       <tr>
                         <td>
                           <span class="alloc-dot" style={"background:#{category_color(slice.category)}"}></span><%= slice.category %>
@@ -419,7 +483,7 @@ defmodule SheetfolioWeb.PortfolioLive do
                   <tfoot>
                     <tr>
                       <td>Total</td>
-                      <td class="num"><%= format_eur(allocation_total(@allocation)) %></td>
+                      <td class="num"><%= format_eur(allocation_total(@travel_slices)) %></td>
                       <td class="pct"></td>
                     </tr>
                   </tfoot>
@@ -500,7 +564,7 @@ defmodule SheetfolioWeb.PortfolioLive do
 
   defp range_options, do: [{"1w", "1W"}, {"1m", "1M"}, {"3m", "3M"}, {"1y", "1Y"}, {"ytd", "YTD"}, {"all", "All"}]
 
-  defp history_view_options, do: [{"stacked", "Cumulative"}, {"lines", "By category"}]
+  defp history_view_options, do: [{"stacked", "Cumulative"}, {"share", "Share (%)"}, {"lines", "By category"}]
 
   defp filter_range(snapshots, "all"), do: snapshots
 

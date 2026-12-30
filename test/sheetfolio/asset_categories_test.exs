@@ -40,6 +40,34 @@ defmodule Sheetfolio.AssetCategoriesTest do
     end
   end
 
+  describe "shares/1" do
+    test "each date's totals become percentages of that date" do
+      history = [
+        %{date: "2026-01-01", totals: %{"Bitcoin" => 50.0, "Efectivo" => 150.0}},
+        %{date: "2026-01-02", totals: %{"Efectivo" => 300.0}},
+        %{date: "2026-01-03", totals: %{}}
+      ]
+
+      assert AssetCategories.shares(history) == [
+               %{date: "2026-01-01", totals: %{"Bitcoin" => 25.0, "Efectivo" => 75.0}},
+               %{date: "2026-01-02", totals: %{"Efectivo" => 100.0}},
+               %{date: "2026-01-03", totals: %{}}
+             ]
+    end
+  end
+
+  describe "slices/2" do
+    test "keeps the given order, with unlisted categories last and missing ones at zero" do
+      totals = %{"Bitcoin" => 50.0, "Efectivo" => 150.0}
+
+      assert AssetCategories.slices(totals, ["Indexados", "Efectivo"]) == [
+               %{category: "Indexados", value: 0.0, pct: 0.0},
+               %{category: "Efectivo", value: 150.0, pct: 75.0},
+               %{category: "Bitcoin", value: 50.0, pct: 25.0}
+             ]
+    end
+  end
+
   describe "category_for/2" do
     test "uses the sheet when it has the identifier" do
       assert AssetCategories.category_for("ES0165265001", %{"ES0165265001" => "Indexados"}) ==

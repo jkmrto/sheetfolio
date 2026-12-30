@@ -207,6 +207,28 @@ defmodule Sheetfolio.AssetCategories do
     end)
   end
 
+  @doc "A `history/2` series with each date's totals turned into percentages of that date."
+  def shares(history) do
+    Enum.map(history, fn %{totals: totals} = point ->
+      sum = totals |> Map.values() |> Enum.sum()
+      %{point | totals: Map.new(totals, fn {name, value} -> {name, Float.round(value / sum * 100, 2)} end)}
+    end)
+  end
+
+  @doc """
+  One date's totals as `%{category, value, pct}` slices, in the given order with
+  any other category after it, so that slices keep their place from one date to
+  the next. A listed category not held on that date is there at zero.
+  """
+  def slices(totals, order) do
+    sum = totals |> Map.values() |> Enum.sum()
+
+    for category <- Enum.uniq(order ++ Map.keys(totals)) do
+      value = Map.get(totals, category, 0.0)
+      %{category: category, value: value, pct: percentage(value, sum)}
+    end
+  end
+
   # A stacked chart is easiest to read with its steadiest series on the bottom:
   # every band above it then moves with its own value instead of inheriting the
   # floor's wobble. Urbanitae's outstanding balance only changes when a project
