@@ -47,7 +47,8 @@ Before every commit, run the same checks CI does and fix anything they flag: `mi
 - **`UrbanitaeEmailSync`** — refreshes the Urbanitae email cache (`urbanitae_emails`) at boot and daily at 23:00 UTC; only unseen Gmail ids are downloaded. `UrbanitaePending` derives what those emails mention but `urbanitae_transactions` lacks, and `/urbanitae` shows it as a banner.
 
 - **`HealthMonitor`** — hourly, runs `DataHealth` over every source and keeps the worst status for the marker on the gear icon; `/control` shows the full table. Syncs report their outcome through `JobRuns`. A new data source should get a row in `DataHealth`.
-- **`LoginThrottle`** — counts wrong passwords in memory and blocks `/login` per address (`fly-client-ip`) and globally.
+- **`LoginCodes`** — one-time codes for the second login step, in memory. `/login` checks the password, `TelegramClient` sends the code, `/login/code` checks it.
+- **`LoginThrottle`** — counts wrong passwords and codes in memory and blocks `/login` per address (`fly-client-ip`) and globally.
 
 ### Data flow
 1. `GmailClient` searches MyInvestor confirmation emails; `MyinvestorParser` extracts operations (buys, sells, traspasos).
@@ -63,7 +64,7 @@ Before every commit, run the same checks CI does and fix anything they flag: `mi
 7. `WiseClient` + `WiseExpenses` pull spending by category from the Wise activities endpoint (statements/SCA are unavailable for personal accounts), caching activity details in Mongo.
 
 ### Web layer (`lib/sheetfolio_web/`)
-- Everything is LiveView; routes in `router.ex`. All pages sit behind `AuthPlug` (single password, `APP_PASSWORD`).
+- Everything is LiveView; routes in `router.ex`. All pages sit behind `AuthPlug` (`APP_PASSWORD`, then a code sent to Telegram). Production won't boot without `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`; locally, leaving them unset skips the code. `LoginSession` expires logins after 90 days on the server, and is mounted on every LiveView.
 - Routes under the `live_session :authenticated` block mount `LoadingHook`, which redirects to `/loading` until `OperationsServer` has finished its boot load. Pages that need operation history belong inside that block.
 - `POST /mcp` serves the Model Context Protocol (stateless Streamable HTTP, JSON responses only) for AI clients. It sits outside the browser pipeline behind `McpAuthPlug`, a bearer token checked against `MCP_TOKEN` (unset refuses everything). `Sheetfolio.Mcp.Server` is the JSON-RPC layer; `Sheetfolio.Mcp.Tools` holds the tools, which must stay read-only.
 - LiveViews are self-contained: markup, inline CSS, and chart JS live in each `*_live.ex` file. Follow that pattern rather than extracting shared components.

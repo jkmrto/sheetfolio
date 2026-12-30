@@ -54,8 +54,10 @@ defmodule Sheetfolio.Application do
       Sheetfolio.UrbanitaeEmailSync,
       # Records Equito's monthly rent payouts from Gmail (boot + 12:00 UTC)
       Sheetfolio.EquitoEmailSync,
-      # Counts wrong passwords to slow down guessing at /login
+      # Counts wrong passwords and codes to slow down guessing at /login
       Sheetfolio.LoginThrottle,
+      # Holds the one-time codes sent to Telegram for the second login step
+      Sheetfolio.LoginCodes,
       # Checks every data source hourly, for the marker on the gear icon
       Sheetfolio.HealthMonitor,
       # Phoenix HTTP endpoint

@@ -26,6 +26,23 @@ if config_env() != :test do
 
   config :sheetfolio, app_password: app_password
 
+  # Where the second login step sends its code. Without it a password alone would
+  # be enough, so production refuses to boot; elsewhere the step is skipped.
+  telegram =
+    case {config_env(), System.get_env("TELEGRAM_BOT_TOKEN", ""),
+          System.get_env("TELEGRAM_CHAT_ID", "")} do
+      {_env, token, chat_id} when token != "" and chat_id != "" ->
+        %{token: token, chat_id: chat_id}
+
+      {:prod, _token, _chat_id} ->
+        raise "Missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID environment variable"
+
+      _unset ->
+        nil
+    end
+
+  config :sheetfolio, telegram: telegram
+
   # Bearer token for /mcp; unset leaves the MCP endpoint refusing everything.
   config :sheetfolio, mcp_token: System.get_env("MCP_TOKEN")
 

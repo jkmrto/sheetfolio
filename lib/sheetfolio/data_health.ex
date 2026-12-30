@@ -131,7 +131,7 @@ defmodule Sheetfolio.DataHealth do
           kind: :automatic,
           last: DateTime.to_date(blocked_at),
           status: :warning,
-          detail: "Blocked after too many wrong passwords"
+          detail: "Blocked after too many wrong passwords or codes"
         }
       ]
     else

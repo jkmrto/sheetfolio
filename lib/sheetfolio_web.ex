@@ -25,6 +25,7 @@ defmodule SheetfolioWeb do
   def live_view do
     quote do
       use Phoenix.LiveView, layout: false
+      on_mount SheetfolioWeb.LoginSession
     end
   end
 

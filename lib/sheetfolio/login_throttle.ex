@@ -1,6 +1,6 @@
 defmodule Sheetfolio.LoginThrottle do
   @moduledoc """
-  Limits password guessing: a few wrong passwords from one address block it for
+  Limits password guessing: a few wrong passwords or codes from one address block it for
   the rest of the window, and a higher limit across all addresses covers
   guesses spread over many of them. The owner's existing session keeps working
   through a block, so being locked out of `/login` costs them nothing.
@@ -31,7 +31,7 @@ defmodule Sheetfolio.LoginThrottle do
   @doc "Failures still inside the window, with this one added."
   def record(failures, address, now), do: [{address, now} | recent(failures, now)]
 
-  @doc "Forgets an address's failures, once it has shown it knows the password."
+  @doc "Forgets an address's failures, once it has completed a login."
   def clear(failures, address), do: Enum.reject(failures, &(elem(&1, 0) == address))
 
   defp recent(failures, now), do: Enum.filter(failures, &(now - elem(&1, 1) < @window_seconds))
@@ -46,7 +46,7 @@ defmodule Sheetfolio.LoginThrottle do
   @impl true
   def handle_call({:allowed?, address}, _from, failures) do
     allowed = permitted?(failures, address, now())
-    if not allowed, do: JobRuns.failure("login", "Too many wrong passwords")
+    if not allowed, do: JobRuns.failure("login", "Too many wrong passwords or codes")
     {:reply, allowed, failures}
   end
 
