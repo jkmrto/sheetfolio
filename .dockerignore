@@ -1,0 +1,12 @@
+# Only what the Dockerfile copies is sent to the builder, so local secrets and
+# build artifacts never leave this machine. A new COPY needs a line here.
+*
+!mix.exs
+!mix.lock
+!config
+!lib
+!priv
+!assets
+
+# Rebuilt in the image by `mix assets.deploy`.
+priv/static/assets
