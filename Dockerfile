@@ -22,7 +22,11 @@ WORKDIR /app
 
 RUN apk add --no-cache libstdc++ openssl ncurses-libs
 
-COPY --from=build /app/_build/prod/rel/sheetfolio ./
+RUN addgroup -S appuser && adduser -S -G appuser -h /app appuser && chown appuser:appuser /app
+
+COPY --from=build --chown=appuser:appuser /app/_build/prod/rel/sheetfolio ./
+
+USER appuser
 
 ENV PHX_SERVER=true
 
